@@ -419,3 +419,37 @@ func TestResolveLink_TitleAndEscapes(t *testing.T) {
 		}
 	}
 }
+
+// A Mac stores names in NFD ("が" as "か" + U+3099) while links are typed in
+// NFC. The two must resolve to each other, whichever side holds which form.
+func TestValidateLinks_UnicodeNormalization(t *testing.T) {
+	nfc, nfd := "がぞう", "がぞう"
+	page := "---\ntype: T\ntitle: P\ndescription: d\ntags: [x]\n---\n\n"
+	b := testBundle(t, map[string]string{
+		"ノート/" + nfd + ".md":     page,
+		nfd + "/a.png":           "png",
+		nfd + "/" + nfd + ".png": "png",
+		"from.md": page +
+			"[nfc](/ノート/" + nfc + ".md) [file](/" + nfc + "/a.png) [both](/" + nfc + "/" + nfc + ".png)\n" +
+			"[[" + nfc + "]] [missing](/" + nfc + "/nope.png)\n",
+		"back.md": page + "[nfd](/ノート/" + nfd + ".md)\n",
+	})
+	if b.Get("ノート/"+nfc) == nil || b.Get("ノート/"+nfd) == nil {
+		t.Fatalf("Get must find the page in either form")
+	}
+	r := Validate(b)
+	var got []string
+	for _, f := range r.Findings {
+		if f.RuleID == RuleLinkBroken {
+			got = append(got, f.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "nope.png") {
+		t.Fatalf("broken links = %q, want only the nope.png one", got)
+	}
+	for _, link := range []Link{{Target: nfc, Wiki: true}, {Target: "/ノート/" + nfd + ".md"}} {
+		if id := ResolveIn(b, "from", link); id != "ノート/"+nfc {
+			t.Errorf("ResolveIn(%q) = %q, want the NFC ID", link.Target, id)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
 
@@ -250,15 +251,19 @@ func ParseReserved(path, relPath string) (*Concept, error) {
 // ConceptID converts a relative file path to a concept ID by stripping the .md
 // suffix and normalizing separators to forward slashes.
 // e.g. "tables/users.md" -> "tables/users"
+// The ID is in Unicode NFC, so a file saved on a Mac with decomposed
+// characters (NFD, "が" as "か"+U+3099) gets the same ID that links typed as
+// ordinary text name. Concept.Path keeps the name as it is on disk.
 func ConceptID(relPath string) string {
 	return conceptID(relPath)
 }
 
-// conceptID strips .md and normalizes path separators to forward slashes.
+// conceptID strips .md, normalizes path separators to forward slashes and
+// puts the result in NFC.
 func conceptID(relPath string) string {
 	id := strings.TrimSuffix(relPath, ".md")
 	id = filepath.ToSlash(id)
-	return id
+	return norm.NFC.String(id)
 }
 
 // SplitFrontmatter separates a leading YAML frontmatter block from the rest of

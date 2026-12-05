@@ -11,8 +11,6 @@ package validate
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -381,7 +379,7 @@ func checkLocalPath(r *Report, b *bundle.Bundle, c *concept.Concept, field, path
 		candidates = []string{normalizePath(dirOf(c.ID) + "/" + p), normalizePath(p)}
 	}
 	for _, rel := range candidates {
-		if _, err := os.Stat(filepath.Join(b.Root, filepath.FromSlash(rel))); err == nil {
+		if _, err := b.Stat(rel); err == nil {
 			return
 		}
 	}

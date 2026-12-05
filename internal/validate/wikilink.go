@@ -4,6 +4,8 @@ import (
 	"path"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/Mokkori-Tom/toji/internal/bundle"
 )
 
@@ -42,13 +44,13 @@ var attachmentExt = map[string]bool{
 
 // wikiTarget strips the alias, heading and block parts of a wikilink and a
 // trailing .md, leaving the page name or path. rooted reports a leading "/",
-// which pins the path to the bundle root.
+// which pins the path to the bundle root. t is in NFC, like concept IDs.
 func wikiTarget(raw string) (t string, rooted bool) {
 	t, _, _ = strings.Cut(raw, "|")
 	if i := strings.IndexAny(t, "#^"); i >= 0 {
 		t = t[:i]
 	}
-	t = strings.TrimSpace(strings.ReplaceAll(t, `\`, "/"))
+	t = norm.NFC.String(strings.TrimSpace(strings.ReplaceAll(t, `\`, "/")))
 	rooted = strings.HasPrefix(t, "/")
 	return strings.TrimSuffix(strings.TrimPrefix(t, "/"), ".md"), rooted
 }

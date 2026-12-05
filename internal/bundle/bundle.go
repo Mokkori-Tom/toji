@@ -2,6 +2,7 @@
 package bundle
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/Mokkori-Tom/toji/internal/concept"
 )
@@ -119,9 +122,10 @@ func Load(root string) (*Bundle, error) {
 	return b, nil
 }
 
-// Get returns a concept by ID, or nil if not found.
+// Get returns a concept by ID, or nil if not found. Like every lookup here it
+// compares in NFC (see concept.ConceptID), so an ID in either form matches.
 func (b *Bundle) Get(id string) *concept.Concept {
-	return b.conceptByID[id]
+	return b.conceptByID[norm.NFC.String(id)]
 }
 
 // FindByName returns, sorted, the IDs of concepts named name: the ID equals
@@ -135,6 +139,7 @@ func (b *Bundle) FindByName(name string) []string {
 			b.byName[k] = append(b.byName[k], c.ID)
 		}
 	}
+	name = norm.NFC.String(name)
 	lname := strings.ToLower(name)
 	var out []string
 	for _, id := range b.byName[strings.ToLower(path.Base(name))] {
@@ -148,7 +153,7 @@ func (b *Bundle) FindByName(name string) []string {
 
 // HasConcept reports whether a concept with the given ID exists.
 func (b *Bundle) HasConcept(id string) bool {
-	_, ok := b.conceptByID[id]
+	_, ok := b.conceptByID[norm.NFC.String(id)]
 	return ok
 }
 
@@ -159,13 +164,47 @@ func (b *Bundle) HasFile(rel string) bool {
 	if rel == "" {
 		return false
 	}
-	info, err := os.Stat(filepath.Join(b.Root, filepath.FromSlash(rel)))
+	info, err := b.Stat(rel)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// Stat stats the bundle-relative slash path rel. A name that differs from the
+// one on disk only in Unicode normalization (NFC in the link, NFD in a file
+// saved on a Mac, or the other way round) still finds the file, also on
+// filesystems that compare names byte by byte.
+func (b *Bundle) Stat(rel string) (fs.FileInfo, error) {
+	info, err := os.Stat(filepath.Join(b.Root, filepath.FromSlash(rel)))
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return info, err
+	}
+	dir := b.Root
+	for _, seg := range strings.Split(rel, "/") {
+		next := filepath.Join(dir, seg)
+		if _, serr := os.Lstat(next); serr != nil {
+			entries, rerr := os.ReadDir(dir)
+			if rerr != nil {
+				return nil, err
+			}
+			want := norm.NFC.String(seg)
+			found := false
+			for _, e := range entries {
+				if norm.NFC.String(e.Name()) == want {
+					next, found = filepath.Join(dir, e.Name()), true
+					break
+				}
+			}
+			if !found {
+				return nil, err
+			}
+		}
+		dir = next
+	}
+	return os.Stat(dir)
 }
 
 // HasReserved reports whether a reserved file (index.md or log.md) with the
 // given ID exists, e.g. "sub/index" for /sub/index.md.
 func (b *Bundle) HasReserved(id string) bool {
-	_, ok := b.reservedByID[id]
+	_, ok := b.reservedByID[norm.NFC.String(id)]
 	return ok
 }

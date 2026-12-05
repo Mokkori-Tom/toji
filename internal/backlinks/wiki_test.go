@@ -74,3 +74,19 @@ func TestResolveIn_ShortestPathWins(t *testing.T) {
 		t.Errorf("partial path: got %q", got)
 	}
 }
+
+func TestBacklinks_UnicodeNormalization(t *testing.T) {
+	nfc, nfd := "がぞう", "がぞう"
+	b := load(t, map[string]string{
+		nfd + ".md": "# Target\n",
+		"nfc.md":    "[x](" + nfc + ".md)\n",
+		"wiki.md":   "[[" + nfc + "]]\n",
+		"nfd.md":    "[x](" + nfd + ".md)\n",
+	})
+	for _, id := range []string{nfc, nfd} {
+		got := sorted(Backlinks(b, id))
+		if want := []string{"nfc", "nfd", "wiki"}; len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+			t.Errorf("Backlinks(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

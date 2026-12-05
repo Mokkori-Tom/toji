@@ -10,9 +10,11 @@ import (
 // Results are not sorted. If the concept doesn't exist, returns nil.
 // Duplicate links from the same concept are deduplicated.
 func Backlinks(b *bundle.Bundle, conceptID string) []string {
-	if !b.HasConcept(conceptID) {
+	page := b.Get(conceptID)
+	if page == nil {
 		return nil
 	}
+	conceptID = page.ID // the NFC form, as resolved links carry
 
 	seen := make(map[string]bool)
 	var results []string
