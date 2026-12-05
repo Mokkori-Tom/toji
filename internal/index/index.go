@@ -25,6 +25,7 @@ import (
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 
 	"github.com/Mokkori-Tom/toji/internal/concept"
@@ -206,13 +207,16 @@ func (g *generator) dir(dir string, res *Result) error {
 	var l listing
 	hasIndex := false
 	for _, e := range entries {
-		name := e.Name()
+		// Names are compared in NFC, the form links are typed in: a Mac
+		// saves file names decomposed (NFD), and an index written there
+		// must still match its entries to the files.
+		name := norm.NFC.String(e.Name())
 		if strings.HasPrefix(name, ".") {
 			continue
 		}
 		switch {
 		case e.IsDir():
-			if isListedFolder(filepath.Join(dir, name)) {
+			if isListedFolder(filepath.Join(dir, e.Name())) {
 				l.folders = append(l.folders, name)
 			}
 		case concept.ReservedNames[strings.ToLower(name)]:
@@ -278,7 +282,7 @@ func (g *generator) dir(dir string, res *Result) error {
 				if e.role(dir) != roleDoc || e.desc == "" || strings.HasSuffix(e.desc, "…") || strings.HasSuffix(e.desc, "...") {
 					continue
 				}
-				p := filepath.Join(dir, e.name())
+				p := onDisk(dir, e.name())
 				filled, err := fillDescription(p, e.desc, g.opt.DryRun)
 				if err != nil {
 					return err
@@ -381,12 +385,12 @@ func (g *generator) render(dir, rel string, old *indexDoc, l listing) (string, I
 				if pinned[f] {
 					continue
 				}
-				d := desc(f, folderSummary(filepath.Join(dir, f, "index.md")))
+				d := desc(f, folderSummary(filepath.Join(onDisk(dir, f), "index.md")))
 				e := link(f, entry{text: f + "/", target: "./" + escape(f) + "/", desc: d})
 				// A folder link points at its index.md, not the folder: a
 				// directory is no page to open. Without --dir every listed
 				// folder gets an index.md in the same run.
-				if strings.HasSuffix(e.target, "/") && (len(g.opt.Dirs) == 0 || fileExists(filepath.Join(dir, f, "index.md"))) {
+				if strings.HasSuffix(e.target, "/") && (len(g.opt.Dirs) == 0 || fileExists(filepath.Join(onDisk(dir, f), "index.md"))) {
 					e.target += "index.md"
 				}
 				out = append(out, e)
@@ -396,7 +400,7 @@ func (g *generator) render(dir, rel string, old *indexDoc, l listing) (string, I
 				if pinned[p] {
 					continue
 				}
-				d := desc(p, pageDescription(filepath.Join(dir, p)))
+				d := desc(p, pageDescription(onDisk(dir, p)))
 				out = append(out, link(p, entry{text: strings.TrimSuffix(p, ".md"), target: "./" + escape(p), desc: d}))
 			}
 		case roleFile:
@@ -610,7 +614,8 @@ func (e entry) String() string {
 	return s
 }
 
-// name is the file or folder the entry points at, within its directory.
+// name is the file or folder the entry points at, within its directory, in
+// NFC like the names in a listing.
 func (e entry) name() string {
 	t := unescape(e.target)
 	t = strings.TrimPrefix(t, "./")
@@ -619,7 +624,7 @@ func (e entry) name() string {
 	}
 	t = strings.TrimSuffix(t, "/index.md")
 	t = strings.TrimSuffix(t, "/")
-	return t
+	return norm.NFC.String(t)
 }
 
 // role classifies the entry by what it points at in dir: a folder, a page
@@ -633,7 +638,7 @@ func (e entry) role(dir string) role {
 	if concept.ReservedNames[strings.ToLower(n)] {
 		return roleOther
 	}
-	info, err := os.Stat(filepath.Join(dir, n)) //nolint:gosec // a link target inside the bundle
+	info, err := os.Stat(onDisk(dir, n)) //nolint:gosec // a link target inside the bundle
 	if err != nil {
 		// Gone from the folder: the entry is dropped, and the kind of its
 		// target tells which list it was in.
@@ -918,6 +923,28 @@ func isListedFolder(dir string) bool {
 		return nil
 	})
 	return found
+}
+
+// onDisk is the path of name in dir as the file is saved, which may differ
+// from name in Unicode normalization (NFD on a Mac); filesystems that compare
+// names byte by byte would not find it otherwise. A name not there at all is
+// joined as it is.
+func onDisk(dir, name string) string {
+	p := filepath.Join(dir, name)
+	if _, err := os.Lstat(p); err == nil { //nolint:gosec // a name inside the bundle
+		return p
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return p
+	}
+	want := norm.NFC.String(name)
+	for _, e := range entries {
+		if norm.NFC.String(e.Name()) == want {
+			return filepath.Join(dir, e.Name())
+		}
+	}
+	return p
 }
 
 func fileExists(path string) bool {

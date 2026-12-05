@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 func writeFiles(t *testing.T, files map[string]string) string {
@@ -519,5 +521,30 @@ func TestNamedListWithURLKeptAsWritten(t *testing.T) {
 	}
 	if got := read(t, dir, "hw/index.md"); !strings.Contains(got, "- [spec](https://example.com/spec) - 仕様\n") || !strings.Contains(got, "- [a](./a.md) - a page\n") {
 		t.Errorf("hw/index.md:\n%s", got)
+	}
+}
+
+// A Mac saves file names decomposed (NFD) while the index links are typed
+// composed (NFC). The entries must still match their files: a run that only
+// adds a page keeps the hand-written text and order of the others.
+func TestNFDFileNamesMatchNFCLinks(t *testing.T) {
+	nfd := func(s string) string { return norm.NFD.String(s) }
+	index := "# ローカルLLM\n\n手元の記録。\n\n## 文書\n\n" +
+		"- [Ponytail（最小コード ruleset）の導入](./Ponytail-最小コード.md) - 実測\n" +
+		"- [職場ローカルエージェント構築 — MSYS2](./職場エージェント.md) - 記録\n" +
+		"- [Alpha](./alpha.md) - a\n"
+	dir := writeFiles(t, map[string]string{
+		"ローカルLLM/index.md":                    index,
+		"ローカルLLM/" + nfd("Ponytail-最小コード.md"): "---\ntitle: P\n---\n",
+		"ローカルLLM/" + nfd("職場エージェント.md"):       "---\ntitle: W\n---\n",
+		"ローカルLLM/alpha.md":                    "---\ntitle: A\n---\n",
+		"ローカルLLM/" + nfd("ベータ.md"):            "---\ntitle: B\ndescription: 新しい\n---\n",
+	})
+	if _, err := Generate(dir, Options{Dirs: []string{"ローカルLLM"}}); err != nil {
+		t.Fatal(err)
+	}
+	want := index + "- [ベータ](./ベータ.md) - 新しい\n"
+	if got := read(t, dir, "ローカルLLM/index.md"); got != want {
+		t.Errorf("index changed beyond the new page:\n%s\nwant:\n%s", got, want)
 	}
 }
