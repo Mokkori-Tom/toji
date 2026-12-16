@@ -5,7 +5,9 @@ whether you are fixing a typo, filing a bug, adding a command, or reshaping a
 subsystem. This guide explains how to get set up, what we expect in a change,
 and how to get it merged.
 
-`toji` is a Go CLI for Markdown notes kept as an [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)
+`toji` is a Go CLI for a folder kept as a [mokuroku](https://github.com/Mokkori-Tom/mokuroku)
+(each folder's index.md lists every item, one line each), and with `--okf` for an
+[Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)
 bundle. It is designed to be one static binary, fast, and driven by both humans
 and AI agents. Keep that spirit in mind as you contribute.
 
