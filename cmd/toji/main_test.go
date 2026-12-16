@@ -76,7 +76,7 @@ func TestE2E_OneBadFileDoesNotStopTheBundle(t *testing.T) {
 	if code != 0 || !strings.Contains(out, `"count": 1`) {
 		t.Errorf("list: exit %d; out=%s", code, out)
 	}
-	out, code = runOKF(t, "validate", dir)
+	out, code = runOKF(t, "validate", "--okf", dir)
 	if code != cerr.ExitCodeValidation {
 		t.Errorf("validate: exit %d, want %d; out=%s", code, cerr.ExitCodeValidation, out)
 	}
@@ -101,7 +101,7 @@ func TestE2E_SymlinkedRoot(t *testing.T) {
 	if out, _ := runOKF(t, "show", link, "notes/a"); !strings.Contains(out, `"path": "`+filepath.Join(link, "notes", "a.md")+`"`) {
 		t.Errorf("show path is not under the symlinked root: %s", out)
 	}
-	if _, code := runOKF(t, "validate", link); code != 0 {
+	if _, code := runOKF(t, "validate", "--okf", link); code != 0 {
 		t.Errorf("validate via symlink: exit %d", code)
 	}
 	if out, code := runOKF(t, "index", link); code != 0 || !strings.Contains(out, `"created": 2`) {
@@ -111,7 +111,7 @@ func TestE2E_SymlinkedRoot(t *testing.T) {
 
 func TestE2E_EmptyBundleFailsValidate(t *testing.T) {
 	dir := t.TempDir()
-	out, code := runOKF(t, "validate", dir)
+	out, code := runOKF(t, "validate", "--okf", dir)
 	if code != cerr.ExitCodeValidation || !strings.Contains(out, `"rule": "okf/bundle/empty"`) {
 		t.Errorf("validate empty: exit %d; out=%s", code, out)
 	}
@@ -230,7 +230,7 @@ func TestE2E_PlainMarkdownIsAWarning(t *testing.T) {
 		t.Errorf("search: exit %d; out=%s", code, out)
 	}
 
-	out, code = runOKF(t, "validate", dir)
+	out, code = runOKF(t, "validate", "--okf", dir)
 	if code != 0 {
 		t.Errorf("validate: exit %d, want 0 (missing frontmatter is a warning); out=%s", code, out)
 	}
@@ -249,7 +249,7 @@ func TestE2E_BrokenFrontmatterIsAnError(t *testing.T) {
 	if out, code := runOKF(t, "search", dir, "closing"); code != 0 || !strings.Contains(out, `"count": 1`) {
 		t.Errorf("search: exit %d; out=%s", code, out)
 	}
-	out, code := runOKF(t, "validate", dir)
+	out, code := runOKF(t, "validate", "--okf", dir)
 	if code != cerr.ExitCodeValidation || !strings.Contains(out, `"rule": "okf/frontmatter/invalid"`) {
 		t.Errorf("validate: exit %d; out=%s", code, out)
 	}
@@ -258,7 +258,7 @@ func TestE2E_BrokenFrontmatterIsAnError(t *testing.T) {
 func TestE2E_BrokenLinkDoesNotFailValidate(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "a.md"), "---\ntype: T\ntitle: A\ndescription: d\ntags: [x]\n---\n\nSee [b](/b.md).")
-	out, code := runOKF(t, "validate", dir)
+	out, code := runOKF(t, "validate", "--okf", dir)
 	if code != 0 {
 		t.Fatalf("exit %d, want 0; out=%s", code, out)
 	}
@@ -353,7 +353,7 @@ func TestE2E_StaleAfterDatetimeIsValid(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "a.md"),
 		"---\ntype: T\ntitle: A\ndescription: d\ntags: [x]\nstale_after: 2026-09-23T00:00:00Z\n---\n\nbody")
 
-	out, code := runOKF(t, "validate", dir)
+	out, code := runOKF(t, "validate", "--okf", dir)
 	if code != 0 {
 		t.Fatalf("validate exit %d, want 0; out=%s", code, out)
 	}
@@ -397,7 +397,7 @@ func TestE2E_ValidateFilters(t *testing.T) {
 		Errors, Warnings int
 		Valid            bool
 	}
-	out, code := runOKF(t, "validate", dir, "--id", "good")
+	out, code := runOKF(t, "validate", "--okf", dir, "--id", "good")
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatalf("bad json %q", out)
 	}
@@ -411,7 +411,7 @@ func TestE2E_ValidateFilters(t *testing.T) {
 	}
 
 	r.Findings = nil
-	out, code = runOKF(t, "validate", "--errors-only", dir)
+	out, code = runOKF(t, "validate", "--okf", "--errors-only", dir)
 	if err := json.Unmarshal([]byte(out), &r); err != nil {
 		t.Fatalf("bad json %q", out)
 	}

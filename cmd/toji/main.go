@@ -36,6 +36,10 @@ var (
 	date    = "unknown"
 )
 
+// okfMode is set by --okf (any command): the bundle is read as plain OKF,
+// as upstream, instead of as a mokuroku (see package mokuroku).
+var okfMode bool
+
 func main() {
 	args := setOutputMode(os.Args[1:])
 	if len(args) == 0 {
@@ -106,7 +110,9 @@ Usage:
 Output is JSON on stdout when piped (what agents and scripts get) and plain
 text on a terminal. --json / --human or TOJI_OUTPUT=json|human force a mode.
 Diagnostics go to stderr. The bundle path defaults to $TOJI_BUNDLE, else the
-current directory.
+current directory, and is read as a mokuroku (https://github.com/Mokkori-Tom/mokuroku):
+each folder's index.md lists its items, one line each. --okf reads it as plain
+OKF instead, as validate --strict and lint always do.
 
 Commands:
   schema [command]            Print machine-readable CLI metadata as JSON
@@ -316,7 +322,8 @@ func runValidate(args []string, strict bool) {
 	if lerr != nil {
 		exitErr(lerr)
 	}
-	r := validate.ValidateWith(b, validate.Options{Strict: strictMode})
+	// lint and --strict are OKF checks; validate reads a mokuroku.
+	r := validate.ValidateWith(b, validate.Options{Strict: strictMode, Mokuroku: strict && !strictMode && !okfMode})
 
 	// lint reports warnings only; validate reports everything, or with
 	// --errors-only just the errors. --id narrows both to some pages, and
@@ -397,7 +404,7 @@ func commandName(strict bool) string {
 // --- index ---
 
 func runIndex(args []string) {
-	var opt index.Options
+	opt := index.Options{Mokuroku: !okfMode}
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
@@ -703,7 +710,7 @@ func runShow(args []string) {
 
 func runSearch(args []string) {
 	args, limit := takeLimit(args)
-	f := search.Filters{}
+	f := search.Filters{Mokuroku: !okfMode}
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {

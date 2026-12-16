@@ -13,11 +13,11 @@ import (
 
 // Rules of the check, stable like validate's.
 const (
-	RuleNoIndex    = "mokuroku/no-index"   // a folder with items has no index.md
-	RuleUnlisted   = "mokuroku/unlisted"   // an item has no line in its folder's index.md
-	RuleMissing    = "mokuroku/missing"    // a line links to nothing
-	RulePair       = "mokuroku/pair"       // note: or src: names nothing
-	RuleVocabulary = "mokuroku/vocabulary" // a symbol not in the root 語彙
+	RuleNoIndex  = "mokuroku/no-index" // a folder with items has no index.md
+	RuleUnlisted = "mokuroku/unlisted" // an item has no line in its folder's index.md
+	RuleMissing  = "mokuroku/missing"  // a line links to nothing
+	RulePair     = "mokuroku/pair"     // note: or src: names nothing
+	RuleSymbol   = "mokuroku/symbol"   // a +name or @name the parent's line does not pass down
 )
 
 // Finding is one thing the check reports. Path is bundle-relative; Line is
@@ -36,15 +36,21 @@ func skipped(name string) bool {
 	return l == "index.md" || l == "log.md" || strings.HasPrefix(name, ".")
 }
 
-// Check compares every folder with its index.md (the 突き合わせ of the
-// recipe) and returns what does not match. It reads only index.md and log.md
-// files and folder listings, never an item, so nothing in a cloud folder is
+// Check compares every folder under root with its index.md (the 突き合わせ
+// of the recipe) and returns what does not match. root is wherever the
+// folder is read from: its index.md lines may use any symbol, and below
+// that a line may only use the +name and @name symbols on the line that
+// lists its folder in the parent index.md. log.md at root may use the
+// symbols of root's index.md. It reads only index.md and log.md files and
+// folder listings, never an item, so nothing in a cloud folder is
 // downloaded. Nothing is changed.
 func Check(root string) ([]Finding, error) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	vocab := ReadVocabulary(root)
+	// allowed holds, by folder, the tags its lines may use; a folder not in
+	// it (root, or one its parent does not list) is free.
+	allowed := map[string]map[string]bool{}
 	var out []Finding
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -56,21 +62,33 @@ func Check(root string) ([]Finding, error) {
 		if p != root && strings.HasPrefix(d.Name(), ".") {
 			return filepath.SkipDir
 		}
-		out = append(out, checkDir(root, p, vocab)...)
+		out = append(out, checkDir(root, p, allowed)...)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if raw, err := os.ReadFile(filepath.Join(root, "log.md")); err == nil { //nolint:gosec // the bundle's own log
+	if raw, err := os.ReadFile(filepath.Join(root, "log.md")); err == nil { //nolint:gosec // the folder's own log
+		top := map[string]bool{}
+		if idx, err := os.ReadFile(filepath.Join(root, "index.md")); err == nil { //nolint:gosec // the folder's own index
+			for _, e := range Entries("index.md", string(idx)) {
+				for _, t := range Tags(e.Text) {
+					top[t] = true
+				}
+			}
+		}
 		for i, line := range strings.Split(string(raw), "\n") {
-			out = append(out, checkSymbols("log.md", i+1, line, vocab)...)
+			for _, t := range Tags(line) {
+				if !top[t] {
+					out = append(out, Finding{Path: "log.md", Line: i + 1, Rule: RuleSymbol, Message: t + " is on no line of index.md"})
+				}
+			}
 		}
 	}
 	return out, nil
 }
 
-func checkDir(root, dir string, vocab Vocabulary) []Finding {
+func checkDir(root, dir string, allowed map[string]map[string]bool) []Finding {
 	rel, _ := filepath.Rel(root, dir)
 	rel = filepath.ToSlash(rel)
 	children, err := os.ReadDir(dir)
@@ -84,25 +102,43 @@ func checkDir(root, dir string, vocab Vocabulary) []Finding {
 		}
 	}
 	indexRel := path.Join(rel, "index.md")
-	raw, err := os.ReadFile(filepath.Join(dir, "index.md")) //nolint:gosec // the bundle's own index
+	raw, err := os.ReadFile(filepath.Join(dir, "index.md")) //nolint:gosec // the folder's own index
 	if err != nil {
 		if len(items) == 0 {
 			return nil
 		}
 		return []Finding{{Path: rel + "/", Rule: RuleNoIndex, Message: "folder has items but no index.md"}}
 	}
+	mine, limited := allowed[rel]
 
 	var out []Finding
 	listed := map[string]bool{}
 	for _, e := range Entries(indexRel, string(raw)) {
 		target := strings.TrimSuffix(e.Target, "/")
 		disk := filepath.Join(root, filepath.FromSlash(target))
+		isDir := false
 		if strings.HasPrefix(target, "..") || !exists(disk) {
 			out = append(out, Finding{Path: indexRel, Line: e.Line, Rule: RuleMissing, Message: "links to " + e.Target + ", which does not exist"})
 		} else if e.Local {
 			listed[norm.NFC.String(path.Base(target))] = true
+			if info, err := os.Stat(disk); err == nil && info.IsDir() {
+				isDir = true
+			}
 		}
-		out = append(out, checkSymbols(indexRel, e.Line, e.Text, vocab)...)
+		if limited {
+			for _, t := range Tags(e.Text) {
+				if !mine[t] {
+					out = append(out, Finding{Path: indexRel, Line: e.Line, Rule: RuleSymbol, Message: t + " is not on the line for " + rel + "/ in the parent index.md"})
+				}
+			}
+		}
+		if isDir && e.Local {
+			pass := map[string]bool{}
+			for _, t := range Tags(e.Text) {
+				pass[t] = true
+			}
+			allowed[norm.NFC.String(target)] = pass
+		}
 		for _, w := range Fields(e.Text) {
 			k, v, ok := KeyValue(w)
 			if !ok || (k != "note" && k != "src") || strings.Contains(v, "://") {
@@ -132,30 +168,6 @@ func checkDir(root, dir string, vocab Vocabulary) []Finding {
 	sort.Strings(unlisted)
 	for _, n := range unlisted {
 		out = append(out, Finding{Path: n, Rule: RuleUnlisted, Message: "has no line in " + indexRel})
-	}
-	return out
-}
-
-// checkSymbols reports the symbols of one line that the vocabulary lacks.
-func checkSymbols(file string, line int, text string, vocab Vocabulary) []Finding {
-	var out []Finding
-	for _, w := range Symbols(text) {
-		if isSymbol(w) {
-			if !vocab.Symbols[w] {
-				out = append(out, Finding{Path: file, Line: line, Rule: RuleVocabulary, Message: w + " is not in the 語彙 of the root index.md"})
-			}
-			continue
-		}
-		k, v, _ := KeyValue(w)
-		if strings.HasPrefix(v, "//") { // a URL such as https://...
-			continue
-		}
-		switch {
-		case !vocab.Keys[k]:
-			out = append(out, Finding{Path: file, Line: line, Rule: RuleVocabulary, Message: "key " + k + ": is not in the 語彙 of the root index.md"})
-		case vocab.Values[k] != nil && len(vocab.Values[k]) > 0 && !vocab.Values[k][v]:
-			out = append(out, Finding{Path: file, Line: line, Rule: RuleVocabulary, Message: w + ": " + v + " is not a value the 語彙 lists for " + k + ":"})
-		}
 	}
 	return out
 }

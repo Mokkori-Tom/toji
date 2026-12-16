@@ -43,6 +43,8 @@ func setOutputMode(args []string) []string {
 			humanOut = false
 		case "--human":
 			humanOut = true
+		case "--okf":
+			okfMode = true
 		default:
 			kept = append(kept, a)
 		}

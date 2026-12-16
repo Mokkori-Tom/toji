@@ -29,7 +29,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Mokkori-Tom/toji/internal/concept"
-	"github.com/Mokkori-Tom/toji/internal/mokuroku"
 	"github.com/Mokkori-Tom/toji/internal/textdiff"
 )
 
@@ -39,6 +38,7 @@ type Options struct {
 	FillDescriptions bool     // give pages without a frontmatter description the summary their index carries
 	Dirs             []string // bundle-relative folders to update ("." is the root); empty means every folder
 	Diff             bool     // fill IndexResult.Diff with a unified diff of each change
+	Mokuroku         bool     // read the folder as a mokuroku: keep every line already written, list folders of files only
 }
 
 // Result reports what Generate did, or with DryRun would do.
@@ -69,7 +69,7 @@ func Generate(root string, opt Options) (*Result, error) {
 	if real, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = real
 	}
-	g := &generator{root: absRoot, opt: opt, names: detectNames(absRoot), mokuroku: mokuroku.Enabled(absRoot)}
+	g := &generator{root: absRoot, opt: opt, names: detectNames(absRoot), mokuroku: opt.Mokuroku}
 	res := &Result{}
 	if len(opt.Dirs) > 0 {
 		for _, d := range opt.Dirs {
@@ -191,7 +191,7 @@ type generator struct {
 	root     string
 	opt      Options
 	names    names
-	mokuroku bool // the bundle follows mokuroku (see package mokuroku)
+	mokuroku bool // Options.Mokuroku
 }
 
 // listing is what a directory holds, as the index should show it.

@@ -333,7 +333,7 @@ func openEditor(file string) error {
 func newPageIndex(root, id string, update bool) map[string]any {
 	dir := path.Dir(id) // "." for a page at the bundle root
 	out := map[string]any{"dir": dir}
-	res, err := index.Generate(root, index.Options{Dirs: []string{dir}, DryRun: !update})
+	res, err := index.Generate(root, index.Options{Dirs: []string{dir}, DryRun: !update, Mokuroku: !okfMode})
 	if err != nil {
 		out["error"] = err.Error()
 		return out

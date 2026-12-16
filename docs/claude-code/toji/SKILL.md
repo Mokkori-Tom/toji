@@ -90,21 +90,21 @@ toji index --dir <フォルダ>         # そのフォルダの index.md だけ�
 - 結果の `missing_description` は、冒頭の段落が無いフォルダ。段落はユーザーが書くもので、勝手に埋めない。
 - `--fill-descriptions` は index の要約を description の無いページの frontmatter に写す。ページを書き換えるので、ユーザーに言われたときだけ使う。
 
-## 目録（mokuroku）のバンドル
+## 目録（mokuroku）として読む
 
-ルートの index.md に `## 語彙` の節があれば、そのバンドルは [目録](https://github.com/Mokkori-Tom/mokuroku) の取り決めで動いている。
+toji は既定でバンドルを [目録](https://github.com/Mokkori-Tom/mokuroku) として読む（`--okf` で素の OKF）。
 正は各フォルダの index.md の行 `- [名前](./パス) - 説明 +所属 @文脈 key:値` と、ルートの log.md。frontmatter は任意。
 
 ```sh
-toji show index                   # 最初に読む。目的と語彙（使ってよい記号）が書いてある
+toji show index                   # 最初に読む。フォルダの行に付いた +・@ が、その中で使ってよい記号
 toji search +職場NAS type:見積     # 記号は語として完全一致。PDF など Markdown 以外も結果に出る（"file": true と "path"）
 toji append 職場/index --body '- [見積書.pdf](./見積書.pdf) - A社の見積 +職場NAS type:見積'   # 置いた資料の行を足す
 toji replace 職場/index --old 'A社の見積' --new 'A社の見積（改訂版）'                        # 行を直す
 toji append log --body '- 2026-12-16 <名前>(依頼:<人>) 見積書.pdf を 職場/ に置いた +職場NAS'   # したことを 1 行
-toji validate                     # 突き合わせ。行の無いもの・実物の無い行・相手の無い note:/src:・語彙に無い記号がエラー
+toji validate                     # 突き合わせ。行の無いもの・実物の無い行・相手の無い note:/src:・親の行に無い記号がエラー
 ```
 
 - 資料（ファイル）を置いたら、同じフォルダの index.md に行を足し、log.md に記録して、`toji validate` が通ることを確かめる。
-- 記号は語彙にあるものだけを使う。新しい記号が要るときは、先にルートの index.md の語彙に足す（足してよいかユーザーに聞く）。
+- 行の `+` `@` は、親の index.md でそのフォルダを指す行にあるものだけを使う。新しい記号が要るときは、親の行から順に足す必要があるので、足してよいかユーザーに聞く。`key:値` は自由。
 - 資料そのものは書き換えない。削除もしない。消したいものはユーザーに聞く。
 - `toji index` は既存の行を書き換えない。行の無い資料に、説明の空の行を足すだけ。説明は自分で書く。

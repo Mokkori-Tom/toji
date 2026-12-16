@@ -25,19 +25,21 @@ type Filters struct {
 	// Meta limits text matching to the title, description, tags and the
 	// index.md entries that link to the concept; the body is not searched.
 	Meta bool `json:",omitempty"`
+	// Mokuroku reads the bundle as a mokuroku (see package mokuroku).
+	Mokuroku bool `json:",omitempty"`
 }
 
 // Search returns concepts matching all provided filters.
 // Empty filters return all concepts.
 //
-// In a mokuroku bundle (see package mokuroku) the index.md line of each item
+// With Filters.Mokuroku (see package mokuroku) the index.md line of each item
 // is part of what is searched, items that are not pages (a PDF, an image)
 // are returned too (concept.File), a term written as a symbol (+name, @name,
 // key:value) matches a whole symbol of the line, and --tag and --type also
 // match the line's +tag and type:value.
 func Search(b *bundle.Bundle, f Filters) []*concept.Concept {
 	terms := f.terms()
-	cat := readCatalog(b)
+	cat := readCatalog(b, f.Mokuroku)
 	entries := cat.text
 	if !cat.on && f.Meta && len(terms) > 0 {
 		entries = IndexEntries(b)
@@ -81,8 +83,8 @@ type catalog struct {
 	files []*concept.Concept // items that are not pages
 }
 
-func readCatalog(b *bundle.Bundle) catalog {
-	cat := catalog{on: mokuroku.Enabled(b.Root), text: map[string]string{}}
+func readCatalog(b *bundle.Bundle, on bool) catalog {
+	cat := catalog{on: on, text: map[string]string{}}
 	if !cat.on {
 		return cat
 	}
@@ -161,7 +163,7 @@ type Hit struct {
 func Find(b *bundle.Bundle, f Filters) []Hit {
 	terms := f.terms()
 	results := Search(b, f)
-	cat := readCatalog(b)
+	cat := readCatalog(b, f.Mokuroku)
 	entries := cat.text
 	if !cat.on && f.Meta {
 		entries = IndexEntries(b)

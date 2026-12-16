@@ -53,7 +53,7 @@ func TestE2E_NewCreatesValidConcept(t *testing.T) {
 		}
 	}
 
-	out, code = runOKFIn(t, dir, nil, "validate", ".")
+	out, code = runOKFIn(t, dir, nil, "validate", "--okf", ".")
 	if code != 0 || !strings.Contains(out, `"errors": 0`) {
 		t.Errorf("validate: exit %d; out=%s", code, out)
 	}
@@ -240,7 +240,7 @@ func TestE2E_NewWithBodyInOneCall(t *testing.T) {
 	if !strings.HasSuffix(s, "---\n\n# カピッツァ\n\n超流動を発見した。\n") || strings.Count(s, "# カピッツァ") != 1 {
 		t.Errorf("body not written as given:\n%q", s)
 	}
-	if out, code := runOKFIn(t, dir, nil, "validate", "."); code != 0 || !strings.Contains(out, `"errors": 0`) {
+	if out, code := runOKFIn(t, dir, nil, "validate", "--okf", "."); code != 0 || !strings.Contains(out, `"errors": 0`) {
 		t.Errorf("validate: exit %d; out=%s", code, out)
 	}
 
@@ -305,7 +305,7 @@ func TestE2E_NewMergesBodyFrontmatter(t *testing.T) {
 	if strings.Count(s, "\n---\n") != 1 {
 		t.Errorf("more than one frontmatter block:\n%s", s)
 	}
-	if out, code := runOKFIn(t, dir, nil, "validate", "."); code != 0 || !strings.Contains(out, `"errors": 0`) {
+	if out, code := runOKFIn(t, dir, nil, "validate", "--okf", "."); code != 0 || !strings.Contains(out, `"errors": 0`) {
 		t.Errorf("validate: exit %d; out=%s", code, out)
 	}
 
@@ -343,7 +343,7 @@ func TestLessEscape(t *testing.T) {
 func TestE2E_ValidateStrict(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "plain.md"), "# メモ\n")
-	if out, code := runOKFIn(t, dir, nil, "validate"); code != 0 || !strings.Contains(out, `"strict": false`) {
+	if out, code := runOKFIn(t, dir, nil, "validate", "--okf"); code != 0 || !strings.Contains(out, `"strict": false`) {
 		t.Errorf("default: exit %d; out=%s", code, out)
 	}
 	out, code := runOKFIn(t, dir, nil, "validate", "--strict")

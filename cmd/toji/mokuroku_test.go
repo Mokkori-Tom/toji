@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// mokurokuBundle writes a small bundle kept by the mokuroku rules: a 語彙 in
-// the root index.md, items of any kind listed one per line.
+// mokurokuBundle writes a small bundle kept by the mokuroku rules: items of
+// any kind listed one per line, symbols passed down by the parent's line.
 func mokurokuBundle(t *testing.T) string {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "index.md"), "# 資料\n\n職場と自宅の資料。\n\n## 語彙\n\n- +職場NAS +r9700\n- @検証\n- type: 見積 実測 メモ\n- key: date src note\n\n## 中身\n\n- [職場/](./職場/index.md) - 職場の資料 +職場NAS\n- [r9700/](./r9700/index.md) - GPU の検証\n")
+	writeFile(t, filepath.Join(dir, "index.md"), "# 資料\n\n職場と自宅の資料。\n\n- [職場/](./職場/index.md) - 職場の資料 +職場NAS\n- [r9700/](./r9700/index.md) - GPU の検証 +r9700 @検証\n")
 	writeFile(t, filepath.Join(dir, "職場", "index.md"), "# 職場\n\n- [見積書.pdf](./見積書.pdf) - A社の見積 +職場NAS type:見積 date:2026-12-10 note:見積の要点.md\n- [見積の要点.md](./見積の要点.md) - 金額と比較 +職場NAS type:メモ src:見積書.pdf\n")
 	writeFile(t, filepath.Join(dir, "職場", "見積書.pdf"), "pdf")
 	writeFile(t, filepath.Join(dir, "職場", "見積の要点.md"), "---\ntype: Note\ndescription: frontmatter desc\n---\n\n# 見積の要点\n\n総額 120 万円。\n")
@@ -84,7 +84,7 @@ func TestE2E_Mokuroku(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "職場", "新しい.txt"), "x")
 	writeFile(t, filepath.Join(dir, "r9700", "old", "a.png"), "x")
 	f, _ := os.OpenFile(filepath.Join(dir, "職場", "index.md"), os.O_APPEND|os.O_WRONLY, 0)
-	_, _ = f.WriteString("- [消えた.pdf](./消えた.pdf) - x +家計 type:謎 foo:1 note:無い.md\n")
+	_, _ = f.WriteString("- [消えた.pdf](./消えた.pdf) - x +家計 @検証 type:謎 note:無い.md\n")
 	_ = f.Close()
 	out, code := runOKF(t, "validate", "--json", dir)
 	if code == 0 {
@@ -92,14 +92,22 @@ func TestE2E_Mokuroku(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"mokuroku/unlisted"`, `"職場/新しい.txt"`, `"r9700/old/"`, `"mokuroku/no-index"`,
-		`"mokuroku/missing"`, `"mokuroku/pair"`, `+家計 is not`, `謎 is not a value`, `key foo:`,
+		`"mokuroku/missing"`, `"mokuroku/pair"`, `+家計 is not on the line for 職場/`, `@検証 is not on the line for 職場/`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("validate output lacks %s:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "example.com") {
-		t.Errorf("a URL in log.md was read as key:value:\n%s", out)
+		t.Errorf("a URL in log.md was read as a symbol:\n%s", out)
+	}
+	if strings.Contains(out, `"type:謎`) {
+		t.Errorf("key:value is not limited:\n%s", out)
+	}
+
+	// Read from 職場/, 職場 is the root and its lines are free.
+	if out, _ := runOKF(t, "validate", "--json", filepath.Join(dir, "職場")); strings.Contains(out, "mokuroku/symbol") {
+		t.Errorf("the root's own lines were limited:\n%s", out)
 	}
 
 	// index lists a folder that holds only files.
@@ -111,16 +119,16 @@ func TestE2E_Mokuroku(t *testing.T) {
 	}
 }
 
-// Without a 語彙 the bundle is plain OKF, as before.
+// With --okf the bundle is plain OKF, as before.
 func TestE2E_NotMokuroku(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "index.md"), "# x\n\n- [a](./a.md) - 要点 +職場NAS\n")
 	writeFile(t, filepath.Join(dir, "a.md"), "---\ntype: Note\ntitle: A\ndescription: fm\n---\n\nbody\n")
 	writeFile(t, filepath.Join(dir, "b.pdf"), "x")
-	if got := strings.Join(searchIDs(t, dir, "+職場NAS"), ","); got != "" {
+	if got := strings.Join(searchIDs(t, "--okf", dir, "+職場NAS"), ","); got != "" {
 		t.Errorf("plain OKF searched index lines: %q", got)
 	}
-	if out, _ := runOKF(t, "index", "--dry-run", "--diff", "--json", dir); !strings.Contains(out, "- fm") {
+	if out, _ := runOKF(t, "index", "--okf", "--dry-run", "--diff", "--json", dir); !strings.Contains(out, "- fm") {
 		t.Errorf("plain OKF index should take the description:\n%s", out)
 	}
 }

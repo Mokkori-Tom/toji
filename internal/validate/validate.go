@@ -66,6 +66,9 @@ type Options struct {
 	// and [[wikilinks]] are reported. By default such notes get a single
 	// warning and wikilinks are not checked (see plainNote).
 	Strict bool
+	// Mokuroku reads the bundle as a mokuroku (see package mokuroku):
+	// frontmatter is optional, and each folder is compared with its index.md.
+	Mokuroku bool
 }
 
 // mokurokuRules are left to the index.md line in a mokuroku bundle, where
@@ -78,12 +81,11 @@ var mokurokuRules = map[string]bool{
 
 // ValidateWith runs all checks against a bundle with the given options.
 //
-// In a mokuroku bundle (a 語彙 section in the root index.md, see package
-// mokuroku) frontmatter is optional: a page without it or without 'type'
+// With Options.Mokuroku (see package mokuroku) frontmatter is optional: a page without it or without 'type'
 // gets no finding, and description and tags are not asked for. Instead each
 // folder is compared with its index.md, and what does not match is an error.
 func ValidateWith(b *bundle.Bundle, o Options) *Report {
-	mk := mokuroku.Enabled(b.Root)
+	mk := o.Mokuroku
 	r := validateOKF(b, o, mk)
 	if !mk {
 		return r
