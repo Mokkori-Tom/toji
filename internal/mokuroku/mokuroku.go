@@ -13,6 +13,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Entry is one line of a folder's index.md that links to an item.
@@ -36,15 +38,21 @@ func Fields(s string) []string {
 	})
 }
 
+// isSymbol reports whether w is +name or @name. The name must start with a
+// letter, so prose such as "+10.0%" or a trailing "+…" is not a symbol.
 func isSymbol(w string) bool {
-	return len(w) > 1 && (w[0] == '+' || w[0] == '@')
+	if len(w) < 2 || (w[0] != '+' && w[0] != '@') {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(w[1:])
+	return unicode.IsLetter(r)
 }
 
 // Symbols returns the +name, @name and key:value words of text, in order.
 func Symbols(text string) []string {
 	var out []string
 	for _, w := range Fields(text) {
-		if isSymbol(w) || keyValue.MatchString(w) {
+		if IsSymbol(w) {
 			out = append(out, w)
 		}
 	}
@@ -66,13 +74,18 @@ func Tags(text string) []string {
 // IsSymbol reports whether a search term is a symbol (+name, @name or
 // key:value), which matches a whole word of an entry rather than a substring.
 func IsSymbol(term string) bool {
-	return isSymbol(term) || keyValue.MatchString(term)
+	return isSymbol(term) || isKeyValue(term)
+}
+
+// isKeyValue reports whether w is key:value; a URL (https://...) is not.
+func isKeyValue(w string) bool {
+	return keyValue.MatchString(w) && !strings.Contains(w, "://")
 }
 
 // KeyValue splits a key:value word.
 func KeyValue(w string) (key, value string, ok bool) {
 	m := keyValue.FindStringSubmatch(w)
-	if m == nil {
+	if m == nil || strings.Contains(w, "://") {
 		return "", "", false
 	}
 	return m[1], m[2], true
