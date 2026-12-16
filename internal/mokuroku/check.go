@@ -17,7 +17,7 @@ const (
 	RuleUnlisted = "mokuroku/unlisted" // an item has no line in its folder's index.md
 	RuleMissing  = "mokuroku/missing"  // a line links to nothing
 	RulePair     = "mokuroku/pair"     // note: or src: names nothing
-	RuleSymbol   = "mokuroku/symbol"   // a +name or @name the parent's line does not pass down
+	RuleSymbol   = "mokuroku/symbol"   // a +name or @name the parent index.md does not have
 )
 
 // Finding is one thing the check reports. Path is bundle-relative; Line is
@@ -38,18 +38,18 @@ func skipped(name string) bool {
 
 // Check compares every folder under root with its index.md (the 突き合わせ
 // of the recipe) and returns what does not match. root is wherever the
-// folder is read from: its index.md lines may use any symbol, and below
-// that a line may only use the +name and @name symbols on the line that
-// lists its folder in the parent index.md. log.md at root may use the
-// symbols of root's index.md. It reads only index.md and log.md files and
+// folder is read from: its index.md may use any symbol, and below that an
+// index.md may only use the +name and @name symbols that occur somewhere in
+// the parent folder's index.md. log.md at root may use the symbols of
+// root's index.md. It reads only index.md and log.md files and
 // folder listings, never an item, so nothing in a cloud folder is
 // downloaded. Nothing is changed.
 func Check(root string) ([]Finding, error) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	// allowed holds, by folder, the tags its lines may use; a folder not in
-	// it (root, or one its parent does not list) is free.
+	// allowed holds, by folder, the tags its index.md may use: those of
+	// the parent's index.md. root is not in it, so its index is free.
 	allowed := map[string]map[string]bool{}
 	var out []Finding
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -80,7 +80,7 @@ func Check(root string) ([]Finding, error) {
 		for i, line := range strings.Split(string(raw), "\n") {
 			for _, t := range Tags(line) {
 				if !top[t] {
-					out = append(out, Finding{Path: "log.md", Line: i + 1, Rule: RuleSymbol, Message: t + " is on no line of index.md"})
+					out = append(out, Finding{Path: "log.md", Line: i + 1, Rule: RuleSymbol, Message: t + " is not in index.md"})
 				}
 			}
 		}
@@ -110,6 +110,13 @@ func checkDir(root, dir string, allowed map[string]map[string]bool) []Finding {
 		return []Finding{{Path: rel + "/", Rule: RuleNoIndex, Message: "folder has items but no index.md"}}
 	}
 	mine, limited := allowed[rel]
+	// What this index passes down to its folders: every tag it has.
+	pass := map[string]bool{}
+	for _, e := range Entries(indexRel, string(raw)) {
+		for _, t := range Tags(e.Text) {
+			pass[t] = true
+		}
+	}
 
 	var out []Finding
 	listed := map[string]bool{}
@@ -128,15 +135,11 @@ func checkDir(root, dir string, allowed map[string]map[string]bool) []Finding {
 		if limited {
 			for _, t := range Tags(e.Text) {
 				if !mine[t] {
-					out = append(out, Finding{Path: indexRel, Line: e.Line, Rule: RuleSymbol, Message: t + " is not on the line for " + rel + "/ in the parent index.md"})
+					out = append(out, Finding{Path: indexRel, Line: e.Line, Rule: RuleSymbol, Message: t + " is not in the parent index.md (" + path.Join(path.Dir(rel), "index.md") + ")"})
 				}
 			}
 		}
 		if isDir && e.Local {
-			pass := map[string]bool{}
-			for _, t := range Tags(e.Text) {
-				pass[t] = true
-			}
 			allowed[norm.NFC.String(target)] = pass
 		}
 		for _, w := range Fields(e.Text) {

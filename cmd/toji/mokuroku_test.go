@@ -9,7 +9,7 @@ import (
 )
 
 // mokurokuBundle writes a small bundle kept by the mokuroku rules: items of
-// any kind listed one per line, symbols passed down by the parent's line.
+// any kind listed one per line, symbols taken from the parent index.md.
 func mokurokuBundle(t *testing.T) string {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "index.md"), "# 資料\n\n職場と自宅の資料。\n\n- [職場/](./職場/index.md) - 職場の資料 +職場NAS\n- [r9700/](./r9700/index.md) - GPU の検証 +r9700 @検証\n")
@@ -92,7 +92,7 @@ func TestE2E_Mokuroku(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"mokuroku/unlisted"`, `"職場/新しい.txt"`, `"r9700/old/"`, `"mokuroku/no-index"`,
-		`"mokuroku/missing"`, `"mokuroku/pair"`, `+家計 is not on the line for 職場/`, `@検証 is not on the line for 職場/`,
+		`"mokuroku/missing"`, `"mokuroku/pair"`, `+家計 is not in the parent index.md`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("validate output lacks %s:\n%s", want, out)
@@ -100,6 +100,9 @@ func TestE2E_Mokuroku(t *testing.T) {
 	}
 	if strings.Contains(out, "example.com") {
 		t.Errorf("a URL in log.md was read as a symbol:\n%s", out)
+	}
+	if strings.Contains(out, "@検証 is not") {
+		t.Errorf("@検証 is in the parent index.md, on another line:\n%s", out)
 	}
 	if strings.Contains(out, `"type:謎`) {
 		t.Errorf("key:value is not limited:\n%s", out)

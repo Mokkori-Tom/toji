@@ -79,7 +79,7 @@ var ruleDescriptions = map[string]string{
 	RuleMokurokuUnlisted: "an item has no line in its folder's index.md (mokuroku)",
 	RuleMokurokuMissing:  "an index.md line links to something that does not exist (mokuroku)",
 	RuleMokurokuPair:     "note: or src: on an index.md line names something that does not exist (mokuroku)",
-	RuleMokurokuSymbol:   "a +name or @name is not on the line that lists its folder in the parent index.md (mokuroku)",
+	RuleMokurokuSymbol:   "a +name or @name does not occur in the parent folder's index.md (mokuroku)",
 
 	RuleTypeRequired:           "frontmatter has no 'type'; read as a plain note, not yet an OKF concept (OKF §4.1)",
 	RuleFrontmatterMissing:     "no YAML frontmatter; the file is read as plain markdown (OKF §4.1, §11)",
