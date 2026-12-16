@@ -135,3 +135,36 @@ func TestE2E_NotMokuroku(t *testing.T) {
 		t.Errorf("plain OKF index should take the description:\n%s", out)
 	}
 }
+
+// Links to items elsewhere are allowed: they are checked to exist, but
+// they do not stand in for the item's own line in its folder's index.md.
+func TestE2E_MokurokuLinksElsewhere(t *testing.T) {
+	dir := mokurokuBundle(t)
+	f, _ := os.OpenFile(filepath.Join(dir, "index.md"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("- [見積書（職場の中）](./職場/見積書.pdf) - 参照 +職場NAS\n")
+	_ = f.Close()
+	f, _ = os.OpenFile(filepath.Join(dir, "職場", "index.md"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("- [ファンの実測](../r9700/fan.csv) - 参照 +r9700\n")
+	_ = f.Close()
+	if out, code := runOKF(t, "validate", "--json", dir); code != 0 {
+		t.Fatalf("links elsewhere should be allowed: exit %d\n%s", code, out)
+	}
+
+	// A link from the root does not list the file in 職場/.
+	writeFile(t, filepath.Join(dir, "職場", "追加.pdf"), "x")
+	f, _ = os.OpenFile(filepath.Join(dir, "index.md"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("- [追加](./職場/追加.pdf) - 参照\n")
+	_ = f.Close()
+	out, code := runOKF(t, "validate", "--json", dir)
+	if code == 0 || !strings.Contains(out, `"職場/追加.pdf"`) || !strings.Contains(out, "mokuroku/unlisted") {
+		t.Errorf("a link elsewhere listed the file:\n%s", out)
+	}
+
+	// A link to something that does not exist is still an error.
+	f, _ = os.OpenFile(filepath.Join(dir, "職場", "index.md"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("- [無い](../r9700/無い.csv) - 参照\n")
+	_ = f.Close()
+	if out, _ := runOKF(t, "validate", "--json", dir); !strings.Contains(out, "r9700/無い.csv, which does not exist") {
+		t.Errorf("a broken link elsewhere passed:\n%s", out)
+	}
+}
