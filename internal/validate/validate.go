@@ -7,11 +7,13 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Mokkori-Tom/toji/internal/bundle"
 	"github.com/Mokkori-Tom/toji/internal/concept"
+	"github.com/Mokkori-Tom/toji/internal/mokuroku"
 )
 
 // Severity is the severity of a validation finding.
@@ -66,14 +68,64 @@ type Options struct {
 	Strict bool
 }
 
+// mokurokuRules are left to the index.md line in a mokuroku bundle, where
+// the summary and the tags of an item live instead of its frontmatter.
+var mokurokuRules = map[string]bool{
+	RuleTitleRecommended:       true,
+	RuleDescriptionRecommended: true,
+	RuleTagsRecommended:        true,
+}
+
 // ValidateWith runs all checks against a bundle with the given options.
+//
+// In a mokuroku bundle (a 語彙 section in the root index.md, see package
+// mokuroku) frontmatter is optional: a page without it or without 'type'
+// gets no finding, and description and tags are not asked for. Instead each
+// folder is compared with its index.md, and what does not match is an error.
 func ValidateWith(b *bundle.Bundle, o Options) *Report {
+	mk := mokuroku.Enabled(b.Root)
+	r := validateOKF(b, o, mk)
+	if !mk {
+		return r
+	}
+	out := &Report{}
+	for _, f := range r.Findings {
+		if !mokurokuRules[f.RuleID] {
+			out.add(f.ConceptID, f.RuleID, f.Severity, f.Message)
+		}
+	}
+	checkMokuroku(out, b)
+	return out
+}
+
+// checkMokuroku adds what mokuroku.Check finds, each as an error: the
+// recipe's pass conditions ask that none be left.
+func checkMokuroku(r *Report, b *bundle.Bundle) {
+	found, err := mokuroku.Check(b.Root)
+	if err != nil {
+		r.add("", RuleBundleUnreadable, SeverityError, "mokuroku check: "+err.Error())
+		return
+	}
+	for _, f := range found {
+		where := f.Path
+		if f.Line > 0 {
+			where += ":" + strconv.Itoa(f.Line)
+		}
+		r.add(where, f.Rule, SeverityError, f.Message)
+	}
+}
+
+func validateOKF(b *bundle.Bundle, o Options, mk bool) *Report {
 	r := &Report{}
 	for _, c := range b.Concepts {
 		if o.Strict {
 			if strictFrontmatter(r, c) {
 				continue
 			}
+		} else if mk && c.FrontmatterErr == nil && strings.TrimSpace(c.Frontmatter.Type) == "" ||
+			mk && errors.Is(c.FrontmatterErr, concept.ErrNoFrontmatter) {
+			// Frontmatter is optional in a mokuroku; the index line says it.
+			continue
 		} else if plainNote(r, c) {
 			continue
 		}
@@ -85,7 +137,7 @@ func ValidateWith(b *bundle.Bundle, o Options) *Report {
 	validateReserved(r, b)
 	// A bundle with nothing in it is almost always the wrong path (or a
 	// symlink that was not followed), so it must not pass silently.
-	if len(b.Concepts) == 0 {
+	if len(b.Concepts) == 0 && !mk {
 		r.add("", RuleBundleEmpty, SeverityError, "no concept documents found under "+b.Root+"; check the bundle path")
 	}
 	for _, u := range b.Unreadable {

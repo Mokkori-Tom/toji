@@ -62,11 +62,25 @@ const (
 	RuleIndexFrontmatterKey = "okf/reserved/index-frontmatter-key"
 	RuleOKFVersionUnknown   = "okf/reserved/toji-version-unknown"
 	RuleLogDateHeading      = "okf/reserved/log-date-heading"
+
+	// mokuroku: a folder against its index.md, only in a mokuroku bundle
+	// (see package mokuroku, which defines the same IDs)
+	RuleMokurokuNoIndex    = "mokuroku/no-index"
+	RuleMokurokuUnlisted   = "mokuroku/unlisted"
+	RuleMokurokuMissing    = "mokuroku/missing"
+	RuleMokurokuPair       = "mokuroku/pair"
+	RuleMokurokuVocabulary = "mokuroku/vocabulary"
 )
 
 // ruleDescriptions gives each rule a short one-line description, used as the
 // SARIF shortDescription. Every rule ID must have an entry.
 var ruleDescriptions = map[string]string{
+	RuleMokurokuNoIndex:    "a folder with items has no index.md (mokuroku)",
+	RuleMokurokuUnlisted:   "an item has no line in its folder's index.md (mokuroku)",
+	RuleMokurokuMissing:    "an index.md line links to something that does not exist (mokuroku)",
+	RuleMokurokuPair:       "note: or src: on an index.md line names something that does not exist (mokuroku)",
+	RuleMokurokuVocabulary: "a +name, @name or key: is not in the 語彙 of the root index.md (mokuroku)",
+
 	RuleTypeRequired:           "frontmatter has no 'type'; read as a plain note, not yet an OKF concept (OKF §4.1)",
 	RuleFrontmatterMissing:     "no YAML frontmatter; the file is read as plain markdown (OKF §4.1, §11)",
 	RuleFrontmatterInvalid:     "frontmatter block is unclosed or not valid YAML",

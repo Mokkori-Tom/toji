@@ -4,11 +4,15 @@ package search
 import (
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/Mokkori-Tom/toji/internal/bundle"
 	"github.com/Mokkori-Tom/toji/internal/concept"
+	"github.com/Mokkori-Tom/toji/internal/mokuroku"
 	"github.com/Mokkori-Tom/toji/internal/validate"
 )
 
@@ -25,30 +29,111 @@ type Filters struct {
 
 // Search returns concepts matching all provided filters.
 // Empty filters return all concepts.
+//
+// In a mokuroku bundle (see package mokuroku) the index.md line of each item
+// is part of what is searched, items that are not pages (a PDF, an image)
+// are returned too (concept.File), a term written as a symbol (+name, @name,
+// key:value) matches a whole symbol of the line, and --tag and --type also
+// match the line's +tag and type:value.
 func Search(b *bundle.Bundle, f Filters) []*concept.Concept {
 	terms := f.terms()
-	var entries map[string]string
-	if f.Meta && len(terms) > 0 {
+	cat := readCatalog(b)
+	entries := cat.text
+	if !cat.on && f.Meta && len(terms) > 0 {
 		entries = IndexEntries(b)
 	}
+	var symbols, plain []string
+	for _, t := range terms {
+		if cat.on && mokuroku.IsSymbol(t) {
+			symbols = append(symbols, t)
+		} else {
+			plain = append(plain, t)
+		}
+	}
 	var results []*concept.Concept
-	for _, c := range b.Concepts {
-		if !matchTag(c, f.Tag) {
+	for _, c := range append(append([]*concept.Concept{}, b.Concepts...), cat.files...) {
+		entry := entries[c.ID]
+		if !matchTag(c, f.Tag) && !(cat.on && f.Tag != "" && hasSymbol(entry, "+"+Fold(f.Tag))) {
 			continue
 		}
-		if !matchType(c, f.Type) {
+		if !matchType(c, f.Type) && !(cat.on && f.Type != "" && hasSymbol(entry, "type:"+Fold(f.Type))) {
 			continue
 		}
-		if f.Meta {
-			if !containsAll(Fold(metaText(c, entries[c.ID])), terms) {
+		if !allSymbols(entry, symbols) {
+			continue
+		}
+		if f.Meta || c.File {
+			if !containsAll(Fold(metaText(c, entry)), plain) {
 				continue
 			}
-		} else if !matchTerms(c, terms) {
+		} else if !matchTerms(c, entry, plain) {
 			continue
 		}
 		results = append(results, c)
 	}
 	return results
+}
+
+// catalog is what the index.md lines of a mokuroku bundle say.
+type catalog struct {
+	on    bool
+	text  map[string]string  // line text by concept ID, or by path for an item that is not a page
+	files []*concept.Concept // items that are not pages
+}
+
+func readCatalog(b *bundle.Bundle) catalog {
+	cat := catalog{on: mokuroku.Enabled(b.Root), text: map[string]string{}}
+	if !cat.on {
+		return cat
+	}
+	seen := map[string]bool{}
+	for _, r := range b.Reserved {
+		if !strings.EqualFold(path.Base(r.ID), "index") {
+			continue
+		}
+		for _, e := range mokuroku.Entries(r.ID+".md", r.Body) {
+			if strings.HasSuffix(e.Target, "/") || strings.HasPrefix(e.Target, "..") {
+				continue
+			}
+			id := norm.NFC.String(e.Target)
+			if strings.EqualFold(path.Ext(id), ".md") {
+				id = concept.ConceptID(e.Target)
+			} else if !seen[id] {
+				abs := filepath.Join(b.Root, filepath.FromSlash(e.Target))
+				if _, err := os.Lstat(abs); err != nil {
+					continue
+				}
+				seen[id] = true
+				c := &concept.Concept{ID: id, Path: abs, File: true}
+				c.Frontmatter.Title = path.Base(id)
+				cat.files = append(cat.files, c)
+			}
+			if cat.text[id] == "" {
+				cat.text[id] = e.Text
+			}
+		}
+	}
+	sort.Slice(cat.files, func(i, j int) bool { return cat.files[i].ID < cat.files[j].ID })
+	return cat
+}
+
+// hasSymbol reports whether the line holds the folded symbol as a whole word.
+func hasSymbol(entry, folded string) bool {
+	for _, w := range mokuroku.Symbols(entry) {
+		if Fold(w) == folded {
+			return true
+		}
+	}
+	return false
+}
+
+func allSymbols(entry string, folded []string) bool {
+	for _, s := range folded {
+		if !hasSymbol(entry, s) {
+			return false
+		}
+	}
+	return true
 }
 
 // Line is one body line that contains at least one search term.
@@ -61,8 +146,9 @@ type Line struct {
 type Hit struct {
 	Concept *concept.Concept
 	Lines   []Line
-	// Summary is set in Meta mode: the frontmatter description, else the
-	// text of the index.md entry that links to the concept.
+	// Summary is set in Meta mode, and in a mokuroku bundle: the
+	// frontmatter description, else the text of the index.md entry that
+	// links to the concept (in a mokuroku, the entry first).
 	Summary string
 	inTitle bool
 }
@@ -75,17 +161,27 @@ type Hit struct {
 func Find(b *bundle.Bundle, f Filters) []Hit {
 	terms := f.terms()
 	results := Search(b, f)
-	var entries map[string]string
-	if f.Meta {
+	cat := readCatalog(b)
+	entries := cat.text
+	if !cat.on && f.Meta {
 		entries = IndexEntries(b)
 	}
 	hits := make([]Hit, 0, len(results))
 	for _, c := range results {
 		h := Hit{Concept: c}
-		if f.Meta {
-			h.Summary = c.Frontmatter.Description
+		if cat.on {
+			// The line is where a mokuroku keeps the summary.
+			h.Summary = entries[c.ID]
 			if h.Summary == "" {
-				h.Summary = entries[c.ID]
+				h.Summary = c.Frontmatter.Description
+			}
+		}
+		if f.Meta || c.File {
+			if !cat.on {
+				h.Summary = c.Frontmatter.Description
+				if h.Summary == "" {
+					h.Summary = entries[c.ID]
+				}
 			}
 			if len(terms) > 0 {
 				h.inTitle = containsAll(Fold(c.DisplayTitle()), terms)
@@ -145,13 +241,14 @@ func matchType(c *concept.Concept, typ string) bool {
 }
 
 // matchTerms reports whether every term appears in the title, description,
-// or body. Terms are already folded.
-func matchTerms(c *concept.Concept, terms []string) bool {
+// body, or the index.md line (entry, in a mokuroku bundle). Terms are
+// already folded.
+func matchTerms(c *concept.Concept, entry string, terms []string) bool {
 	if len(terms) == 0 {
 		return true
 	}
 	fm := c.Frontmatter
-	return containsAll(Fold(c.DisplayTitle()+"\n"+fm.Description+"\n"+c.Body), terms)
+	return containsAll(Fold(c.DisplayTitle()+"\n"+fm.Description+"\n"+entry+"\n"+c.Body), terms)
 }
 
 // metaText is what Meta mode matches against: title, description, tags and

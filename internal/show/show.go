@@ -10,10 +10,15 @@ import (
 	"github.com/Mokkori-Tom/toji/internal/concept"
 )
 
-// Show returns the concept with the given ID from the bundle.
-// Returns an error if the concept is not found.
+// Show returns the concept with the given ID from the bundle, or the
+// index.md or log.md with that ID ("notes/index", "log"), so that they can be
+// read and added to like pages: in a mokuroku they are what is written most.
+// Returns an error if nothing has the ID.
 func Show(b *bundle.Bundle, conceptID string) (*concept.Concept, error) {
 	c := b.Get(conceptID)
+	if c == nil {
+		c = b.GetReserved(conceptID)
+	}
 	if c == nil {
 		return nil, fmt.Errorf("concept not found: %s", conceptID)
 	}

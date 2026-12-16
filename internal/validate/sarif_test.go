@@ -11,6 +11,11 @@ import (
 // adding a rule extends this list, but renaming or removing one is a breaking
 // change and must fail here.
 var allRuleIDs = []string{
+	"mokuroku/missing",
+	"mokuroku/no-index",
+	"mokuroku/pair",
+	"mokuroku/unlisted",
+	"mokuroku/vocabulary",
 	"okf/body/empty",
 	"okf/bundle/empty",
 	"okf/bundle/unreadable",

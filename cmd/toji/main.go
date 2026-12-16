@@ -762,8 +762,13 @@ func runSearch(args []string) {
 			"type":  h.Concept.Frontmatter.Type,
 			"title": h.Concept.DisplayTitle(),
 		}
-		if f.Meta {
+		if f.Meta || h.Summary != "" {
 			r["description"] = h.Summary
+		}
+		if h.Concept.File {
+			// Not a page: show cannot open it, the path can.
+			r["file"] = true
+			r["path"] = h.Concept.Path
 		}
 		if h.Lines != nil {
 			lines := h.Lines

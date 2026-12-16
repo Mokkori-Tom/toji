@@ -122,6 +122,12 @@ func Load(root string) (*Bundle, error) {
 	return b, nil
 }
 
+// GetReserved returns an index.md or log.md by its ID ("index",
+// "notes/index", "log"), or nil.
+func (b *Bundle) GetReserved(id string) *concept.Concept {
+	return b.reservedByID[norm.NFC.String(id)]
+}
+
 // Get returns a concept by ID, or nil if not found. Like every lookup here it
 // compares in NFC (see concept.ConceptID), so an ID in either form matches.
 func (b *Bundle) Get(id string) *concept.Concept {

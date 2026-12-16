@@ -29,6 +29,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Mokkori-Tom/toji/internal/concept"
+	"github.com/Mokkori-Tom/toji/internal/mokuroku"
 	"github.com/Mokkori-Tom/toji/internal/textdiff"
 )
 
@@ -68,7 +69,7 @@ func Generate(root string, opt Options) (*Result, error) {
 	if real, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = real
 	}
-	g := &generator{root: absRoot, opt: opt, names: detectNames(absRoot)}
+	g := &generator{root: absRoot, opt: opt, names: detectNames(absRoot), mokuroku: mokuroku.Enabled(absRoot)}
 	res := &Result{}
 	if len(opt.Dirs) > 0 {
 		for _, d := range opt.Dirs {
@@ -187,9 +188,10 @@ func detectNames(root string) names {
 }
 
 type generator struct {
-	root  string
-	opt   Options
-	names names
+	root     string
+	opt      Options
+	names    names
+	mokuroku bool // the bundle follows mokuroku (see package mokuroku)
 }
 
 // listing is what a directory holds, as the index should show it.
@@ -216,7 +218,8 @@ func (g *generator) dir(dir string, res *Result) error {
 		}
 		switch {
 		case e.IsDir():
-			if isListedFolder(filepath.Join(dir, e.Name())) {
+			// In a mokuroku every folder is an item, files only or not.
+			if g.mokuroku || isListedFolder(filepath.Join(dir, e.Name())) {
 				l.folders = append(l.folders, name)
 			}
 		case concept.ReservedNames[strings.ToLower(name)]:
@@ -229,7 +232,7 @@ func (g *generator) dir(dir string, res *Result) error {
 			l.files = append(l.files, name)
 		}
 	}
-	if !hasIndex && len(l.pages) == 0 && len(l.folders) == 0 {
+	if !hasIndex && len(l.pages) == 0 && len(l.folders) == 0 && (!g.mokuroku || len(l.files) == 0) {
 		return nil // attachments only, and nobody wrote an index for them
 	}
 	sortNames(l.folders)
@@ -358,9 +361,11 @@ func (g *generator) render(dir, rel string, old *indexDoc, l listing) (string, I
 			}
 		}
 	}
-	// A summary that only changed in whitespace is left as written.
+	// A summary that only changed in whitespace is left as written. In a
+	// mokuroku the line is where the summary lives, so one already written
+	// is never replaced; a description only fills an empty one.
 	desc := func(name, fresh string) string {
-		if o := oldDesc[name]; fresh == "" || strings.Join(strings.Fields(o), " ") == fresh {
+		if o := oldDesc[name]; fresh == "" || strings.Join(strings.Fields(o), " ") == fresh || g.mokuroku && o != "" {
 			return o
 		}
 		return fresh

@@ -140,6 +140,11 @@ type Concept struct {
 	// is then empty and Body holds the readable markdown. Validation reports
 	// it; every other command treats the file as an ordinary concept.
 	FrontmatterErr error
+
+	// File is set on an item of a mokuroku index that is not a page (a PDF,
+	// an image), which search returns beside pages. ID is its bundle-relative
+	// path with the extension; only ID, Path and Frontmatter.Title are set.
+	File bool
 }
 
 // DisplayTitle is the title to show for the concept: the frontmatter title,
