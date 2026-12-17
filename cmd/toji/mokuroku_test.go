@@ -18,7 +18,7 @@ func mokurokuBundle(t *testing.T) string {
 	writeFile(t, filepath.Join(dir, "職場", "見積の要点.md"), "---\ntype: Note\ndescription: frontmatter desc\n---\n\n# 見積の要点\n\n総額 120 万円。\n")
 	writeFile(t, filepath.Join(dir, "r9700", "index.md"), "# r9700\n\n- [fan.csv](./fan.csv) - ファン実測 +r9700 @検証 type:実測\n")
 	writeFile(t, filepath.Join(dir, "r9700", "fan.csv"), "a,b\n")
-	writeFile(t, filepath.Join(dir, "log.md"), "2026-12-16 claude(依頼:tua) 見積書.pdf を置いた +職場NAS https://example.com\n")
+	writeFile(t, filepath.Join(dir, "log.md"), "# 記録\n\n## 2026-12-18 から（目録の書式）\n\n- 2026-12-16 claude(依頼:tua) 見積書.pdf を置いた +職場NAS https://example.com\n")
 	return dir
 }
 

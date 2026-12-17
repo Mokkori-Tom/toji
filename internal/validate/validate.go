@@ -71,12 +71,16 @@ type Options struct {
 	Mokuroku bool
 }
 
-// mokurokuRules are left to the index.md line in a mokuroku bundle, where
-// the summary and the tags of an item live instead of its frontmatter.
+// mokurokuRules are OKF findings a mokuroku does not ask for: the summary and
+// the tags of an item live in its index.md line instead of its frontmatter,
+// and log.md has its own form.
 var mokurokuRules = map[string]bool{
 	RuleTitleRecommended:       true,
 	RuleDescriptionRecommended: true,
 	RuleTagsRecommended:        true,
+	// A mokuroku's log.md is a list, one item per operation; its headings
+	// need not be dates.
+	RuleLogDateHeading: true,
 }
 
 // ValidateWith runs all checks against a bundle with the given options.
