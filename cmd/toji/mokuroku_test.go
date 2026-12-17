@@ -108,6 +108,20 @@ func TestE2E_Mokuroku(t *testing.T) {
 		t.Errorf("key:value is not limited:\n%s", out)
 	}
 
+	// A line without a link passes its symbols down too, but not a code block.
+	writeFile(t, filepath.Join(dir, "index.md"), "# 資料\n\n記号: +職場NAS +r9700 @検証 +家計\n\n```\n+コード\n```\n\n- [職場/](./職場/index.md) - 職場の資料\n- [r9700/](./r9700/index.md) - GPU の検証\n")
+	f, _ = os.OpenFile(filepath.Join(dir, "r9700", "index.md"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("- [b.csv](./b.csv) - x +コード\n")
+	_ = f.Close()
+	writeFile(t, filepath.Join(dir, "r9700", "b.csv"), "x")
+	out, _ = runOKF(t, "validate", "--json", dir)
+	if strings.Contains(out, "+家計 is not") || strings.Contains(out, "+職場NAS is not") {
+		t.Errorf("a symbol on a line without a link was not passed down:\n%s", out)
+	}
+	if !strings.Contains(out, "+コード is not") {
+		t.Errorf("a symbol in a code block was passed down:\n%s", out)
+	}
+
 	// Read from 職場/, 職場 is the root and its lines are free.
 	if out, _ := runOKF(t, "validate", "--json", filepath.Join(dir, "職場")); strings.Contains(out, "mokuroku/symbol") {
 		t.Errorf("the root's own lines were limited:\n%s", out)

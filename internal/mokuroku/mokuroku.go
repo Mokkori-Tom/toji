@@ -2,9 +2,9 @@
 // folder's index.md lists everything in the folder, one line per item,
 // "- [name](./path) - summary +project @context key:value", and that line,
 // not the item's frontmatter, is where its summary and attributes live.
-// The +name and @name symbols of a line must be among those on the line
-// that lists its folder in the parent index.md; the folder it is read from
-// is the root, whose own lines are free.
+// The +name and @name symbols of a line must be among those that occur
+// anywhere in the parent folder's index.md, on a linking line or not; the
+// folder it is read from is the root, whose own lines are free.
 // See https://github.com/Mokkori-Tom/mokuroku.
 package mokuroku
 
@@ -66,6 +66,23 @@ func Tags(text string) []string {
 	for _, w := range Fields(text) {
 		if isSymbol(w) {
 			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// IndexTags returns the +name and @name words of every line of an index.md,
+// linking or not, outside fenced code blocks: the symbols it passes down.
+func IndexTags(text string) []string {
+	var out []string
+	fence := false
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fence = !fence
+			continue
+		}
+		if !fence {
+			out = append(out, Tags(line)...)
 		}
 	}
 	return out

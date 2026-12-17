@@ -76,10 +76,8 @@ func Check(root string) ([]Finding, error) {
 	if raw, err := cloud.ReadFile(filepath.Join(root, "log.md")); err == nil { //nolint:gosec // the folder's own log
 		top := map[string]bool{}
 		if idx, err := cloud.ReadFile(filepath.Join(root, "index.md")); err == nil { //nolint:gosec // the folder's own index
-			for _, e := range Entries("index.md", string(idx)) {
-				for _, t := range Tags(e.Text) {
-					top[t] = true
-				}
+			for _, t := range IndexTags(string(idx)) {
+				top[t] = true
 			}
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
@@ -118,12 +116,10 @@ func checkDir(root, dir string, allowed map[string]map[string]bool) []Finding {
 		return []Finding{{Path: rel + "/", Rule: RuleNoIndex, Message: "folder has items but no index.md"}}
 	}
 	mine, limited := allowed[rel]
-	// What this index passes down to its folders: every tag it has.
+	// What this index passes down to its folders: every tag on any line.
 	pass := map[string]bool{}
-	for _, e := range Entries(indexRel, string(raw)) {
-		for _, t := range Tags(e.Text) {
-			pass[t] = true
-		}
+	for _, t := range IndexTags(string(raw)) {
+		pass[t] = true
 	}
 
 	var out []Finding
