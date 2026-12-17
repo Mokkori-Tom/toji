@@ -15,6 +15,7 @@
 package index
 
 import (
+	"errors"
 	"io/fs"
 	"net/url"
 	"os"
@@ -28,6 +29,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 
+	"github.com/Mokkori-Tom/toji/internal/cloud"
 	"github.com/Mokkori-Tom/toji/internal/concept"
 	"github.com/Mokkori-Tom/toji/internal/textdiff"
 )
@@ -240,10 +242,13 @@ func (g *generator) dir(dir string, res *Result) error {
 	sortNames(l.files)
 
 	indexPath := filepath.Join(dir, "index.md")
+	if hasIndex && cloud.For(g.root).SkipReserved(indexPath) {
+		return nil // held only in the cloud: neither read nor rewritten
+	}
 	var old *indexDoc
 	var oldText string
 	if hasIndex {
-		raw, err := os.ReadFile(indexPath)
+		raw, err := cloud.ReadFile(indexPath)
 		if err != nil {
 			return err
 		}
@@ -286,7 +291,7 @@ func (g *generator) dir(dir string, res *Result) error {
 					continue
 				}
 				p := onDisk(dir, e.name())
-				filled, err := fillDescription(p, e.desc, g.opt.DryRun)
+				filled, err := fillDescription(cloud.For(g.root), p, e.desc, g.opt.DryRun)
 				if err != nil {
 					return err
 				}
@@ -405,7 +410,7 @@ func (g *generator) render(dir, rel string, old *indexDoc, l listing) (string, I
 				if pinned[p] {
 					continue
 				}
-				d := desc(p, pageDescription(onDisk(dir, p)))
+				d := desc(p, pageDescription(cloud.For(g.root), onDisk(dir, p)))
 				out = append(out, link(p, entry{text: strings.TrimSuffix(p, ".md"), target: "./" + escape(p), desc: d}))
 			}
 		case roleFile:
@@ -665,7 +670,10 @@ func (e entry) role(dir string) role {
 }
 
 func parseIndex(path string) (*indexDoc, error) {
-	raw, err := os.ReadFile(path)
+	if cloud.Find(path).SkipReserved(path) {
+		return nil, errCloudOnly
+	}
+	raw, err := cloud.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -841,8 +849,15 @@ var (
 	commentRE    = regexp.MustCompile(`<!--.*?-->`)
 )
 
+// errCloudOnly is parseIndex's answer for an index.md left unread because it
+// is held only in the cloud (TOJI_CLOUD=all).
+var errCloudOnly = errors.New("held only in the cloud")
+
 // pageDescription is the page's frontmatter description on one line.
-func pageDescription(path string) string {
+func pageDescription(cl *cloud.Set, path string) string {
+	if cl.SkipPage(path) {
+		return ""
+	}
 	c, err := concept.ParseLenient(path, filepath.Base(path))
 	if err != nil {
 		return ""
@@ -853,7 +868,10 @@ func pageDescription(path string) string {
 // fillDescription adds "description: desc" to the frontmatter of the page at
 // path when it has frontmatter and no description yet. The line goes after
 // title, else after type, else first.
-func fillDescription(path, desc string, dryRun bool) (bool, error) {
+func fillDescription(cl *cloud.Set, path, desc string, dryRun bool) (bool, error) {
+	if cl.SkipPage(path) {
+		return false, nil
+	}
 	c, err := concept.ParseLenient(path, filepath.Base(path))
 	if err != nil || c.FrontmatterErr != nil || c.Frontmatter.Description != "" {
 		return false, nil

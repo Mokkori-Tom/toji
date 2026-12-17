@@ -21,6 +21,7 @@ import (
 	"github.com/Mokkori-Tom/toji/internal/backlinks"
 	"github.com/Mokkori-Tom/toji/internal/bundle"
 	"github.com/Mokkori-Tom/toji/internal/cerr"
+	"github.com/Mokkori-Tom/toji/internal/cloud"
 	"github.com/Mokkori-Tom/toji/internal/concept"
 	"github.com/Mokkori-Tom/toji/internal/graph"
 	"github.com/Mokkori-Tom/toji/internal/index"
@@ -203,6 +204,9 @@ func loadBundle(path string) (*bundle.Bundle, *cerr.Error) {
 	}
 	for _, u := range b.Unreadable {
 		fmt.Fprintf(os.Stderr, "warning: skipped %s: %v\n", u.Path, u.Err)
+	}
+	if n := cloud.For(b.Root).Skipped(); n > 0 {
+		fmt.Fprintf(os.Stderr, "note: %d cloud-only file(s) left unread so as not to download them (TOJI_CLOUD=read reads them)\n", n)
 	}
 	return b, nil
 }

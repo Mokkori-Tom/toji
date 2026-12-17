@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/Mokkori-Tom/toji/internal/cloud"
 )
 
 // Rules of the check, stable like validate's.
@@ -68,9 +70,12 @@ func Check(root string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	if raw, err := os.ReadFile(filepath.Join(root, "log.md")); err == nil { //nolint:gosec // the folder's own log
+	if cloud.For(root).SkipReserved(filepath.Join(root, "log.md")) {
+		return out, nil
+	}
+	if raw, err := cloud.ReadFile(filepath.Join(root, "log.md")); err == nil { //nolint:gosec // the folder's own log
 		top := map[string]bool{}
-		if idx, err := os.ReadFile(filepath.Join(root, "index.md")); err == nil { //nolint:gosec // the folder's own index
+		if idx, err := cloud.ReadFile(filepath.Join(root, "index.md")); err == nil { //nolint:gosec // the folder's own index
 			for _, e := range Entries("index.md", string(idx)) {
 				for _, t := range Tags(e.Text) {
 					top[t] = true
@@ -102,7 +107,10 @@ func checkDir(root, dir string, allowed map[string]map[string]bool) []Finding {
 		}
 	}
 	indexRel := path.Join(rel, "index.md")
-	raw, err := os.ReadFile(filepath.Join(dir, "index.md")) //nolint:gosec // the folder's own index
+	if cloud.For(root).SkipReserved(filepath.Join(dir, "index.md")) {
+		return nil // held only in the cloud: this folder is not checked
+	}
+	raw, err := cloud.ReadFile(filepath.Join(dir, "index.md")) //nolint:gosec // the folder's own index
 	if err != nil {
 		if len(items) == 0 {
 			return nil

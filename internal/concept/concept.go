@@ -145,6 +145,16 @@ type Concept struct {
 	// an image), which search returns beside pages. ID is its bundle-relative
 	// path with the extension; only ID, Path and Frontmatter.Title are set.
 	File bool
+
+	// Offline is set on a page held only in the cloud (see package cloud),
+	// which was left unread so as not to download it: Frontmatter and Body
+	// are empty, and only ID and Path are set.
+	Offline bool
+}
+
+// Placeholder is the concept of a page left unread (Offline).
+func Placeholder(path, relPath string) *Concept {
+	return &Concept{ID: conceptID(relPath), Path: path, Offline: true}
 }
 
 // DisplayTitle is the title to show for the concept: the frontmatter title,
@@ -165,6 +175,16 @@ func (c *Concept) DisplayTitle() string {
 var ReservedNames = map[string]bool{
 	"index.md": true,
 	"log.md":   true,
+}
+
+// readFile is os.ReadFile without opening an empty file: opening an empty
+// cloud-only file makes OneDrive download it (see package cloud, which
+// imports this one and so cannot be imported here).
+func readFile(path string) ([]byte, error) {
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() == 0 {
+		return nil, nil
+	}
+	return os.ReadFile(path) //nolint:gosec // a file of the bundle
 }
 
 // ErrNoFrontmatter is returned when a .md file has no YAML frontmatter block.
@@ -208,7 +228,7 @@ func ParseBytes(raw []byte, relPath, absPath string) (*Concept, error) {
 // whole file) as Body. Only a filesystem failure is returned as an error.
 // This lets plain markdown notes, such as an Obsidian vault, live in a bundle.
 func ParseLenient(path, relPath string) (*Concept, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := readFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}

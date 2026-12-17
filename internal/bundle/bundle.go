@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/Mokkori-Tom/toji/internal/cloud"
 	"github.com/Mokkori-Tom/toji/internal/concept"
 )
 
@@ -66,6 +67,7 @@ func Load(root string) (*Bundle, error) {
 		reservedByID: make(map[string]*concept.Concept),
 	}
 
+	cl := cloud.For(absRoot)
 	err = filepath.WalkDir(walkRoot, func(walked string, d fs.DirEntry, err error) error {
 		rel, rerr := filepath.Rel(walkRoot, walked)
 		if rerr != nil {
@@ -95,6 +97,19 @@ func Load(root string) (*Bundle, error) {
 			return nil
 		}
 		path := filepath.Join(absRoot, rel)
+
+		// A file held only in the cloud is not read: reading it would make
+		// OneDrive download it (see package cloud).
+		reserved := concept.ReservedNames[strings.ToLower(d.Name())]
+		if reserved && cl.SkipReserved(path) {
+			return nil
+		}
+		if !reserved && cl.SkipPage(path) {
+			c := concept.Placeholder(path, relPath)
+			b.Concepts = append(b.Concepts, c)
+			b.conceptByID[c.ID] = c
+			return nil
+		}
 
 		// index.md / log.md may lack frontmatter, and broken frontmatter in
 		// them is reported by validate, like for concepts.

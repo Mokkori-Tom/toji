@@ -20,7 +20,20 @@ func Show(b *bundle.Bundle, conceptID string) (*concept.Concept, error) {
 		c = b.GetReserved(conceptID)
 	}
 	if c == nil {
+		// An index.md or log.md left unread by TOJI_CLOUD=all is still
+		// shown when asked for by name.
+		p := filepath.Join(b.Root, filepath.FromSlash(conceptID)+".md")
+		if concept.ReservedNames[strings.ToLower(filepath.Base(p))] {
+			if rc, err := concept.ParseLenient(p, conceptID+".md"); err == nil {
+				return rc, nil
+			}
+		}
 		return nil, fmt.Errorf("concept not found: %s", conceptID)
+	}
+	if c.Offline {
+		// A page held only in the cloud was left unread when the bundle
+		// was loaded; asked for by name, it is read (and so downloaded).
+		return concept.ParseLenient(c.Path, c.ID+".md")
 	}
 	return c, nil
 }

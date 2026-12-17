@@ -50,6 +50,14 @@ Other commands: `list`, `new`, `edit`, `replace`, `toc`, `backlinks`, `graph`, `
 
 On a terminal the output is plain text (pages are rendered, long ones paged); piped, it is JSON. `--json`/`--human` or `TOJI_OUTPUT` force a mode.
 
+## OneDrive (cloud-only files)
+
+Reading a OneDrive "online-only" file makes OneDrive download it. toji leaves such files unread (package `internal/cloud`): on WSL a file with a size but no blocks is asked about once per run through `powershell.exe` (attributes only, nothing is downloaded); on Windows the attribute is read directly. An empty file is never opened. `TOJI_CLOUD` chooses what is left unread:
+
+- `pages` (default): cloud-only pages. They are still listed and found by their index line; `show` reads one when it is named.
+- `all`: also cloud-only `index.md` and `log.md`; such a folder is not checked.
+- `read`: nothing, as before.
+
 ## For agents
 
 - `toji schema` describes every command, flag and output as JSON.

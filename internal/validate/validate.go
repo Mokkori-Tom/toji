@@ -120,6 +120,9 @@ func checkMokuroku(r *Report, b *bundle.Bundle) {
 func validateOKF(b *bundle.Bundle, o Options, mk bool) *Report {
 	r := &Report{}
 	for _, c := range b.Concepts {
+		if c.Offline {
+			continue // held only in the cloud, left unread (package cloud)
+		}
 		if o.Strict {
 			if strictFrontmatter(r, c) {
 				continue

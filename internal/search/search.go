@@ -11,6 +11,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/Mokkori-Tom/toji/internal/bundle"
+	"github.com/Mokkori-Tom/toji/internal/cloud"
 	"github.com/Mokkori-Tom/toji/internal/concept"
 	"github.com/Mokkori-Tom/toji/internal/mokuroku"
 	"github.com/Mokkori-Tom/toji/internal/validate"
@@ -189,7 +190,9 @@ func Find(b *bundle.Bundle, f Filters) []Hit {
 				h.inTitle = containsAll(Fold(c.DisplayTitle()), terms)
 			}
 		} else if len(terms) > 0 {
-			h.Lines = matchLines(c.Path, terms)
+			if !c.Offline {
+				h.Lines = matchLines(c.Path, terms)
+			}
 			h.inTitle = containsAll(Fold(c.DisplayTitle()), terms)
 		}
 		hits = append(hits, h)
@@ -314,7 +317,7 @@ func containsAll(folded string, terms []string) bool {
 // matchLines returns the body lines of the file at path that contain any of
 // the folded terms, numbered as in the file so an editor can jump to them.
 func matchLines(path string, terms []string) []Line {
-	raw, err := os.ReadFile(path)
+	raw, err := cloud.ReadFile(path)
 	if err != nil {
 		return nil
 	}
